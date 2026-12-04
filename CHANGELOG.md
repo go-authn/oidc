@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.9.0
+
+Security audit 2026-12-04.
+
+- An RSA key whose modulus exceeds `MaxRSAModulusBits` (8192) is refused when
+  the key set is loaded. There was no ceiling: the 1 MiB key-set cap holds
+  several Mbit of modulus, and one `Verify` against a 1,048,576-bit key took
+  18.9 s in `crypto/rsa` (the caller's context cannot interrupt it). Same class
+  as GHSA-mgcc-cww5-fp2q (go-jose, ceiling 4096). Breaking for an issuer
+  publishing an RSA key above 8192 bits.
+- A key set of more than `MaxKeys` (64) keys is refused at load. A token with no
+  `kid` is tried against every key, and ~750 RSA-8192 or ~4800 P-521 keys fit in
+  1 MiB (1 to 5 s per forged token). Breaking for an issuer publishing more.
+- Not fixed here, filed for follow-up in this PR's description: `Verify`
+  ignores its context while checking signatures, and a one-verifier set applies
+  no token-size bound.
+
 ## v0.8.1
 
 - The https-or-loopback rule and the redirect policy now come from

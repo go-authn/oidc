@@ -225,6 +225,13 @@ func parseKeySet(r io.Reader) (map[string]pubKey, []pubKey, error) {
 	if err := json.NewDecoder(r).Decode(&doc); err != nil {
 		return nil, nil, fmt.Errorf("the key set is not JSON: %w", err)
 	}
+	// ⛔ A token without a kid is tried against every key, so the number of
+	// keys multiplies the cost of one forged token (audit review: ~750 RSA-8192
+	// keys, or ~4800 P-521 keys, fit in 1 MiB and cost 1 to 5 s per Verify).
+	// No issuer publishes anywhere near MaxKeys.
+	if len(doc.Keys) > MaxKeys {
+		return nil, nil, fmt.Errorf("the key set holds %d keys, above the maximum of %d", len(doc.Keys), MaxKeys)
+	}
 	keys := map[string]pubKey{}
 	var untyped []pubKey
 	for _, j := range doc.Keys {
@@ -259,6 +266,19 @@ type pubKey struct {
 	key any
 	alg string
 }
+
+// MaxKeys is the most keys a key set may publish; a set with more is refused
+// when it is loaded. Providers publish a handful (two or three around a
+// rotation), so 64 is generous, and it bounds the work of a token with no kid,
+// which every key must be tried against.
+const MaxKeys = 64
+
+// MaxRSAModulusBits is the largest RSA modulus, in bits, a key set may
+// publish; a longer one is refused when the set is loaded. 8192 is twice
+// go-jose's limit (4096) and above any key an identity provider publishes
+// (2048 and 4096 are the sizes in use); RFC 7518 §3.3 sets a floor, not a
+// ceiling.
+const MaxRSAModulusBits = 8192
 
 // A jwk is one published key (RFC 7517).
 type jwk struct {
@@ -298,6 +318,16 @@ func (j jwk) parse() (any, error) {
 			// short key is not a small inconvenience: it is a signature
 			// somebody else can produce.
 			return nil, fmt.Errorf("oidc: an RSA key of %d bits", modulus.BitLen())
+		}
+		// ⛔ ...and a ceiling. The key set is capped at 1 MiB, which holds a
+		// modulus of about 5 Mbit, and crypto/rsa builds its Montgomery
+		// context (bigmod.NewModulus) before it verifies anything: a
+		// 1,048,576-bit key kept one Verify busy for 18.9 s and the caller's
+		// context cannot interrupt it. Refuse it here, at load, so every
+		// caller is bounded (cf. GHSA-mgcc-cww5-fp2q, go-jose's
+		// MaxRSAModulusBits = 4096).
+		if modulus.BitLen() > MaxRSAModulusBits {
+			return nil, fmt.Errorf("oidc: an RSA key of %d bits, above the %d-bit maximum", modulus.BitLen(), MaxRSAModulusBits)
 		}
 		// crypto/rsa takes an int exponent and refuses one past 2^31-1;
 		// anything longer than four octets would be truncated before it got
