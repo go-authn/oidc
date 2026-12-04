@@ -5,7 +5,10 @@
 Follow-ups of the security audit 2026-12-04 (v0.9.0).
 
 - `Verify` refuses a token longer than `MaxTokenBytes` (64 KiB) before decoding
-  it. Breaking for a token above that, which no HTTP header carries anyway.
+  it (also for a token that arrives with an already-ended context: it is
+  refused before the first key). Breaking for a token above 64 KiB, which
+  common servers' header limits (8 to 16 KiB) never let through. A multi-issuer
+  `Set` still reads at most `MaxTokenSize` (16 KiB).
 - `Verify` checks the caller's context between candidate keys, so a caller that
   gave up does not pay for the rest of a token tried against every key.
 - The shared key-set fetch has its own 30 s deadline. It is detached from the
@@ -15,7 +18,10 @@ Follow-ups of the security audit 2026-12-04 (v0.9.0).
   key rotation, tokens signed with the new key were refused until restart. This
   was already so in every earlier release for a caller's own `Client`; the
   default client (30 s) was not affected. Set a `Timeout` on your own `Client`
-  or rely on the new deadline.
+  or rely on the new deadline. A `Client.Timeout` above 30 s is now cut at 30 s
+  for refreshes (not for the first fetch in `New`), and the error then matches
+  `context.DeadlineExceeded` though the caller's context is alive. A custom
+  `RoundTripper` that ignores the request context is not helped.
 
 ## v0.9.0
 

@@ -100,7 +100,7 @@ func (k *keySet) check(ctx context.Context, header joseHeader, signed, signature
 // The fetch runs on its own, detached from the caller's cancellation: it is
 // shared, and one caller giving up must not hand every other one an error.
 // Each caller still stops waiting when its own context ends. The HTTP client's
-// timeout bounds the fetch itself.
+// timeout and fetchTimeout, whichever is shorter, bound the fetch itself.
 func (k *keySet) refresh(ctx context.Context, kid string) error {
 	k.mu.Lock()
 	f := k.inflight

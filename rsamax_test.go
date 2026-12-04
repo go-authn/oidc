@@ -29,7 +29,7 @@ func TestAnRSAModulusAboveTheMaximumIsRefused(t *testing.T) {
 		{"16384 bits", 16384, false},
 		{"32768 bits", 32768, false},
 		{"1 Mbit", 1 << 20, false},
-		{"about 5 Mbit, what the 1 MiB body cap allows", 5 << 20, false},
+		{"5 Mbit, below what the 1 MiB body cap allows", 5 << 20, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			j := jwk{Kty: "RSA", N: modulus(tc.bits), E: "AQAB"}
