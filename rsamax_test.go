@@ -7,7 +7,7 @@ import (
 )
 
 // ⛔ An RSA modulus above the maximum is refused when the key is parsed. The
-// key set is capped at 1 MiB, which holds a ~5 Mbit modulus, and crypto/rsa
+// key set is capped at 1 MiB, which holds a ~6 Mbit modulus, and crypto/rsa
 // spends seconds to minutes in bigmod.NewModulus on one (audit 2026-12-04:
 // 1,048,576 bits = 18.9 s per Verify, uninterruptible). The test asserts the
 // REFUSAL, never a duration; the modulus need not be a valid RSA modulus,
@@ -29,7 +29,7 @@ func TestAnRSAModulusAboveTheMaximumIsRefused(t *testing.T) {
 		{"16384 bits", 16384, false},
 		{"32768 bits", 32768, false},
 		{"1 Mbit", 1 << 20, false},
-		{"about 5 Mbit, what the 1 MiB body cap allows", 5 << 20, false},
+		{"5 Mbit, below what the 1 MiB body cap allows", 5 << 20, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			j := jwk{Kty: "RSA", N: modulus(tc.bits), E: "AQAB"}
