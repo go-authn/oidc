@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.10.0
+
+Follow-ups of the security audit 2026-12-04 (v0.9.0).
+
+- `Verify` refuses a token longer than `MaxTokenBytes` (64 KiB) before decoding
+  it. Breaking for a token above that, which no HTTP header carries anyway.
+- `Verify` checks the caller's context between candidate keys, so a caller that
+  gave up does not pay for the rest of a token tried against every key.
+- The shared key-set fetch has its own 30 s deadline. It is detached from the
+  caller's context on purpose (one caller giving up must not fail the others),
+  so a `Config.Client` with no `Timeout` and a JWKS endpoint that never answers
+  held the shared slot for ever and every later refresh waited on it: after a
+  key rotation, tokens signed with the new key were refused until restart. This
+  was already so in every earlier release for a caller's own `Client`; the
+  default client (30 s) was not affected. Set a `Timeout` on your own `Client`
+  or rely on the new deadline.
+
 ## v0.9.0
 
 Security audit 2026-12-04.

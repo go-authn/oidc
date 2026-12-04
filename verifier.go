@@ -168,6 +168,11 @@ func (v *Verifier) discover(ctx context.Context) (string, error) {
 	return doc.JWKSURL, nil
 }
 
+// MaxTokenBytes is the longest token Verify reads. A token travels in an HTTP
+// header, which servers cap near 8 to 16 KiB; 64 KiB leaves room for a large
+// groups claim.
+const MaxTokenBytes = 64 << 10
+
 // Verify checks a token and says who it is about.
 //
 // The error says which check refused the token. That detail is for the
@@ -175,6 +180,11 @@ func (v *Verifier) discover(ctx context.Context) (string, error) {
 // client with one refusal whatever the check: a client that sent a token it
 // should not have is not owed an explanation of which check caught it.
 func (v *Verifier) Verify(ctx context.Context, raw string) (*Token, error) {
+	// ⛔ Everything below allocates in proportion to the token: base64, JSON,
+	// and a hash over the signed part for each candidate key.
+	if len(raw) > MaxTokenBytes {
+		return nil, fmt.Errorf("oidc: a token of %d bytes, and this takes at most %d", len(raw), MaxTokenBytes)
+	}
 	header, payload, signed, signature, err := split(strings.TrimSpace(raw))
 	if err != nil {
 		return nil, err

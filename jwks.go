@@ -73,13 +73,19 @@ type inflight struct {
 // holds while the issuer is failing too, and it holds for requests that arrive
 // together: the ones that arrive while a fetch is in flight share its answer.
 func (k *keySet) check(ctx context.Context, header joseHeader, signed, signature []byte) error {
-	if err := k.tryHeld(header, signed, signature); err == nil {
+	if err := k.tryHeld(ctx, header, signed, signature); err == nil {
 		return nil
+	}
+	if ctx.Err() != nil {
+		return ctx.Err() // the caller gave up between candidates
 	}
 	if err := k.refresh(ctx, header.Kid); err != nil {
 		return err
 	}
-	if err := k.tryHeld(header, signed, signature); err != nil {
+	if err := k.tryHeld(ctx, header, signed, signature); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if header.Kid != "" && !k.has(header.Kid) {
 			return fmt.Errorf("oidc: the issuer publishes no key %q", header.Kid)
 		}
@@ -109,7 +115,14 @@ func (k *keySet) refresh(ctx context.Context, kid string) error {
 		}
 		f = &inflight{done: make(chan struct{})}
 		k.inflight = f
-		go k.fetchFor(context.WithoutCancel(ctx), f)
+		// ⛔ ...but not from every deadline: a caller's own Client may have no
+		// Timeout, and a JWKS endpoint that never answers would then hold the
+		// shared slot for ever and every later refresh would wait on it.
+		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), fetchTimeout)
+		go func() {
+			defer cancel()
+			k.fetchFor(fctx, f)
+		}()
 	}
 	k.mu.Unlock()
 	select {
@@ -135,7 +148,11 @@ func (k *keySet) fetchFor(ctx context.Context, f *inflight) {
 // Every candidate key is tried and the loop does not stop at the first
 // failure: a set holding two keys without kids is legitimate, and the answer
 // must not depend on map order.
-func (k *keySet) tryHeld(header joseHeader, signed, signature []byte) error {
+//
+// The caller's context is checked between candidates: a token without a kid
+// costs one verification per key, and a caller that gave up should not pay for
+// the rest.
+func (k *keySet) tryHeld(ctx context.Context, header joseHeader, signed, signature []byte) error {
 	k.mu.Lock()
 	keys, ok := k.lookupLocked(header.Kid)
 	k.mu.Unlock()
@@ -143,6 +160,9 @@ func (k *keySet) tryHeld(header joseHeader, signed, signature []byte) error {
 		return errBadSignature
 	}
 	for _, key := range keys {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		// RFC 7517 §4.4: a key published with an "alg" is for that algorithm.
 		if key.alg != "" && key.alg != header.Alg {
 			continue
@@ -273,6 +293,13 @@ type pubKey struct {
 // which every key must be tried against.
 const MaxKeys = 64
 
+// fetchTimeout bounds one shared key-set fetch whatever the HTTP client's own
+// timeout: a caller's Client without one must not let a silent endpoint hold
+// the refresh for ever.
+//
+// It is a variable only so that a test can shorten it.
+var fetchTimeout = 30 * time.Second
+
 // MaxRSAModulusBits is the largest RSA modulus, in bits, a key set may
 // publish; a longer one is refused when the set is loaded. 8192 is twice
 // go-jose's limit (4096) and above any key an identity provider publishes
@@ -320,7 +347,7 @@ func (j jwk) parse() (any, error) {
 			return nil, fmt.Errorf("oidc: an RSA key of %d bits", modulus.BitLen())
 		}
 		// ⛔ ...and a ceiling. The key set is capped at 1 MiB, which holds a
-		// modulus of about 5 Mbit, and crypto/rsa builds its Montgomery
+		// modulus of about 6 Mbit, and crypto/rsa builds its Montgomery
 		// context (bigmod.NewModulus) before it verifies anything: a
 		// 1,048,576-bit key kept one Verify busy for 18.9 s and the caller's
 		// context cannot interrupt it. Refuse it here, at load, so every

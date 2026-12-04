@@ -7,7 +7,7 @@ import (
 )
 
 // ⛔ An RSA modulus above the maximum is refused when the key is parsed. The
-// key set is capped at 1 MiB, which holds a ~5 Mbit modulus, and crypto/rsa
+// key set is capped at 1 MiB, which holds a ~6 Mbit modulus, and crypto/rsa
 // spends seconds to minutes in bigmod.NewModulus on one (audit 2026-12-04:
 // 1,048,576 bits = 18.9 s per Verify, uninterruptible). The test asserts the
 // REFUSAL, never a duration; the modulus need not be a valid RSA modulus,

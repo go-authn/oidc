@@ -3,6 +3,7 @@
 package oidc
 
 import (
+	"context"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -95,7 +96,7 @@ func TestJWKAlgIsHonoured(t *testing.T) {
 			t.Fatal(err)
 		}
 		ks := &keySet{keys: keys, untyped: untyped}
-		return ks.tryHeld(joseHeader{Alg: "RS512", Kid: "k"}, signed, sig)
+		return ks.tryHeld(context.Background(), joseHeader{Alg: "RS512", Kid: "k"}, signed, sig)
 	}
 	if err := try("RS256"); err == nil {
 		t.Error("an RS512 token verified with a key published for RS256")
@@ -109,7 +110,7 @@ func TestJWKAlgIsHonoured(t *testing.T) {
 	// And without a kid.
 	keys, untyped, _ := parseKeySet(strings.NewReader(strings.Replace(doc("RS256"), `"kid":"k",`, "", 1)))
 	ks := &keySet{keys: keys, untyped: untyped}
-	if err := ks.tryHeld(joseHeader{Alg: "RS512"}, signed, sig); err == nil {
+	if err := ks.tryHeld(context.Background(), joseHeader{Alg: "RS512"}, signed, sig); err == nil {
 		t.Error("a key without kid published for RS256 verified an RS512 token")
 	}
 }
