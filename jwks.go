@@ -225,6 +225,13 @@ func parseKeySet(r io.Reader) (map[string]pubKey, []pubKey, error) {
 	if err := json.NewDecoder(r).Decode(&doc); err != nil {
 		return nil, nil, fmt.Errorf("the key set is not JSON: %w", err)
 	}
+	// ⛔ A token without a kid is tried against every key, so the number of
+	// keys multiplies the cost of one forged token (audit review: ~750 RSA-8192
+	// keys, or ~4800 P-521 keys, fit in 1 MiB and cost 1 to 5 s per Verify).
+	// No issuer publishes anywhere near MaxKeys.
+	if len(doc.Keys) > MaxKeys {
+		return nil, nil, fmt.Errorf("the key set holds %d keys, above the maximum of %d", len(doc.Keys), MaxKeys)
+	}
 	keys := map[string]pubKey{}
 	var untyped []pubKey
 	for _, j := range doc.Keys {
@@ -259,6 +266,12 @@ type pubKey struct {
 	key any
 	alg string
 }
+
+// MaxKeys is the most keys a key set may publish; a set with more is refused
+// when it is loaded. Providers publish a handful (two or three around a
+// rotation), so 64 is generous, and it bounds the work of a token with no kid,
+// which every key must be tried against.
+const MaxKeys = 64
 
 // MaxRSAModulusBits is the largest RSA modulus, in bits, a key set may
 // publish; a longer one is refused when the set is loaded. 8192 is twice

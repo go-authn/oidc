@@ -170,7 +170,7 @@ func FuzzJWK(f *testing.F) {
 	for _, s := range []string{
 		`{"kty":"RSA","n":"AQAB","e":"AQAB"}`, `{"kty":"RSA","n":"` + strings.Repeat("_", 342) + `","e":"AQ"}`,
 		`{"kty":"RSA","n":"` + strings.Repeat("_", 342) + `","e":"Ag"}`,
-		`{"kty":"RSA","n":"` + strings.Repeat("_", 1366) + `","e":"AQAB"}`,
+		`{"kty":"RSA","n":"` + strings.Repeat("_", 1365) + `A","e":"AQAB"}`,
 		`{"kty":"RSA","n":"` + strings.Repeat("_", 1368) + `","e":"AQAB"}`,
 		`{"kty":"EC","crv":"P-256","x":"AA","y":"AA"}`, `{"kty":"OKP","crv":"Ed25519","x":"` + strings.Repeat("A", 43) + `"}`,
 		`{"kty":"OKP","crv":"X25519","x":"AA"}`, `{"kty":"oct","k":"c2VjcmV0"}`,

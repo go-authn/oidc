@@ -45,3 +45,22 @@ func TestAnRSAModulusAboveTheMaximumIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// ⛔ A set with more than MaxKeys keys is refused whole: a token without a kid
+// is tried against every key, so the key count multiplies its cost.
+func TestAKeySetAboveTheMaximumKeyCountIsRefused(t *testing.T) {
+	n := base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("\xff", 256)))
+	set := func(count int) string {
+		keys := make([]string, count)
+		for i := range keys {
+			keys[i] = `{"kty":"RSA","n":"` + n + `","e":"AQAB"}`
+		}
+		return `{"keys":[` + strings.Join(keys, ",") + `]}`
+	}
+	if _, untyped, err := parseKeySet(strings.NewReader(set(MaxKeys))); err != nil || len(untyped) != MaxKeys {
+		t.Fatalf("a set of exactly MaxKeys keys: %d keys, %v", len(untyped), err)
+	}
+	if _, _, err := parseKeySet(strings.NewReader(set(MaxKeys + 1))); err == nil {
+		t.Fatal("a set of MaxKeys+1 keys was accepted")
+	}
+}
