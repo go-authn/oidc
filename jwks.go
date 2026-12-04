@@ -260,6 +260,13 @@ type pubKey struct {
 	alg string
 }
 
+// MaxRSAModulusBits is the largest RSA modulus, in bits, a key set may
+// publish; a longer one is refused when the set is loaded. 8192 is twice
+// go-jose's limit (4096) and above any key an identity provider publishes
+// (2048 and 4096 are the sizes in use); RFC 7518 §3.3 sets a floor, not a
+// ceiling.
+const MaxRSAModulusBits = 8192
+
 // A jwk is one published key (RFC 7517).
 type jwk struct {
 	Kty string `json:"kty"`
@@ -298,6 +305,16 @@ func (j jwk) parse() (any, error) {
 			// short key is not a small inconvenience: it is a signature
 			// somebody else can produce.
 			return nil, fmt.Errorf("oidc: an RSA key of %d bits", modulus.BitLen())
+		}
+		// ⛔ ...and a ceiling. The key set is capped at 1 MiB, which holds a
+		// modulus of about 5 Mbit, and crypto/rsa builds its Montgomery
+		// context (bigmod.NewModulus) before it verifies anything: a
+		// 1,048,576-bit key kept one Verify busy for 18.9 s and the caller's
+		// context cannot interrupt it. Refuse it here, at load, so every
+		// caller is bounded (cf. GHSA-mgcc-cww5-fp2q, go-jose's
+		// MaxRSAModulusBits = 4096).
+		if modulus.BitLen() > MaxRSAModulusBits {
+			return nil, fmt.Errorf("oidc: an RSA key of %d bits, above the %d-bit maximum", modulus.BitLen(), MaxRSAModulusBits)
 		}
 		// crypto/rsa takes an int exponent and refuses one past 2^31-1;
 		// anything longer than four octets would be truncated before it got

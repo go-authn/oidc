@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.8.2
+
+Security audit 2026-12-04.
+
+- An RSA key whose modulus exceeds `MaxRSAModulusBits` (8192) is refused when
+  the key set is loaded. There was no ceiling: the 1 MiB key-set cap holds a
+  ~5 Mbit modulus, and one `Verify` against a 1,048,576-bit key took 18.9 s in
+  `crypto/rsa` (the caller's context cannot interrupt it). Same class as
+  GHSA-mgcc-cww5-fp2q (go-jose, ceiling 4096). Breaking only for an issuer
+  publishing an RSA key above 8192 bits.
+
 ## v0.8.1
 
 - The https-or-loopback rule and the redirect policy now come from
