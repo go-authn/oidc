@@ -9,7 +9,8 @@
   https chain passed it while the cleartext hop chose the key set or the
   discovery document (found by the security review of go-authn/rp#27). The
   client is copied, not modified, and its own `CheckRedirect` still runs after
-  ours. A client whose policy allowed more than ten hops is now stopped at ten.
+  ours. A client whose policy allowed more than ten hops is now stopped at ten. The Verifier keeps the copy made in `New`, so a later
+  change to the caller's client no longer reaches key refreshes.
 
 ## v0.10.0
 

@@ -102,8 +102,8 @@ func New(ctx context.Context, cfg Config) (*Verifier, error) {
 	if cfg.Client == nil {
 		// ⛔ Every hop, not only the first URL: an https endpoint that
 		// redirects to http hands the key set to anybody on the way (security
-		// audit). A caller's own Client is covered by stillHTTPS after the
-		// fetch instead.
+		// audit). A caller's own Client gets the same rule through
+		// withCleartextRefusal; stillHTTPS stays as a second check.
 		cfg.Client = &http.Client{Timeout: 30 * time.Second,
 			CheckRedirect: redirect.CheckRedirect}
 	} else {
