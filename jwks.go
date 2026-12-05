@@ -442,6 +442,27 @@ func stillHTTPS(res *http.Response) error {
 	return httpsOrLoopback(res.Request.URL.String()) // Client.Do always sets Request
 }
 
+// withCleartextRefusal returns a copy of c whose redirect policy first refuses
+// every hop that leaves https (and a chain of more than ten), then runs c's
+// own. Without it a caller's client would make the cleartext request and only
+// be refused afterwards, by stillHTTPS: an https -> http -> https chain ends on
+// https and passes that check, with the key set or the token endpoint chosen by
+// whoever sat on the cleartext hop.
+func withCleartextRefusal(c *http.Client) *http.Client {
+	cp := *c
+	own := c.CheckRedirect
+	cp.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if err := redirect.CheckRedirect(req, via); err != nil {
+			return err
+		}
+		if own == nil {
+			return nil
+		}
+		return own(req, via)
+	}
+	return &cp
+}
+
 // minimal reports whether b is a Base64urlUInt in its shortest form: no
 // leading zero octet, except zero itself, written as one.
 func minimal(b []byte) bool {
