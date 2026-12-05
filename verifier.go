@@ -63,7 +63,9 @@ type Config struct {
 	MinRefresh time.Duration
 
 	// Client is the HTTP client for discovery and the key set. A caller with
-	// a proxy, a private CA or a timeout of its own passes one.
+	// a proxy, a private CA or a timeout of its own passes one. It is copied,
+	// never modified, and its CheckRedirect (if any) runs after ours: every
+	// hop must be https or loopback, and at most ten are followed.
 	Client *http.Client
 	// Now overrides the clock, for tests.
 	Now func() time.Time
@@ -104,6 +106,8 @@ func New(ctx context.Context, cfg Config) (*Verifier, error) {
 		// fetch instead.
 		cfg.Client = &http.Client{Timeout: 30 * time.Second,
 			CheckRedirect: redirect.CheckRedirect}
+	} else {
+		cfg.Client = withCleartextRefusal(cfg.Client)
 	}
 	if cfg.ClockSkew == 0 {
 		cfg.ClockSkew = time.Minute
