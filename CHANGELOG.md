@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.10.1
+
+- A caller's `Config.Client` is now held to the same redirect rule as the
+  default client, at every hop: a redirect to anything but https or loopback
+  (and a chain of more than ten) is refused before the request is made. Until
+  now only the LAST url was checked, after the fetch, so an https -> http ->
+  https chain passed it while the cleartext hop chose the key set or the
+  discovery document (found by the security review of go-authn/rp#27). The
+  client is copied, not modified, and its own `CheckRedirect` still runs after
+  ours. A client whose policy allowed more than ten hops is now stopped at ten. The Verifier keeps the copy made in `New`, so a later
+  change to the caller's client no longer reaches key refreshes.
+
 ## v0.10.0
 
 Follow-ups of the security audit 2026-12-04 (v0.9.0).
