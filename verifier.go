@@ -235,6 +235,10 @@ func (v *Verifier) check(tok *Token) error {
 	now := v.now()
 	exp, ok := tok.Expiry()
 	if !ok {
+		if tok.Has("exp") {
+			// null, a string, 1e308: present, and no date this package reads.
+			return fmt.Errorf("oidc: the token's exp is not a date")
+		}
 		// A token with no expiry never stops being valid, which is not a
 		// token: it is a password somebody can copy once.
 		return fmt.Errorf("oidc: the token has no expiry")
@@ -250,6 +254,11 @@ func (v *Verifier) check(tok *Token) error {
 	}
 	if ok && now.Add(v.cfg.ClockSkew).Before(nbf) {
 		return fmt.Errorf("oidc: the token is not valid for another %s", nbf.Sub(now).Round(time.Second))
+	}
+	// "iat" is not compared with anything, but a present one that is not a
+	// NumericDate is a malformed token, and Token.IssuedAt would say "absent".
+	if _, ok := tok.IssuedAt(); !ok && tok.Has("iat") {
+		return fmt.Errorf("oidc: the token's iat is not a date")
 	}
 	return nil
 }
