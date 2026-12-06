@@ -4,6 +4,7 @@ package oidc
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -127,5 +128,44 @@ func TestAnUnreadableExpiryIsNotAMissingOne(t *testing.T) {
 	err := v.check(&tok)
 	if err == nil || !strings.Contains(err.Error(), "not a date") {
 		t.Errorf("exp 1e308: %v, want a refusal saying it is not a date", err)
+	}
+	for in, want := range map[string]string{
+		`{"iss":"https://login.example.test","aud":"fileshare"}`:                      "no expiry",
+		`{"iss":"https://login.example.test","aud":"fileshare","exp":null}`:           "exp is not a date",
+		`{"iss":"https://login.example.test","aud":"fileshare","exp":4e9,"iat":null}`: "iat is not a date",
+	} {
+		var tok Token
+		if err := json.Unmarshal([]byte(in), &tok.claims); err != nil {
+			t.Fatal(err)
+		}
+		err := v.check(&tok)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want a refusal containing %q", in, err, want)
+		}
+		if want == "no expiry" && strings.Contains(err.Error(), "not a date") {
+			t.Errorf("absent exp reported as unreadable: %v", err)
+		}
+	}
+}
+
+// Malformed headers are refused with their own reasons, and one that is JSON
+// but not the right shape is refused by the decoder after the name check.
+func TestMalformedHeaders(t *testing.T) {
+	for _, in := range []string{
+		``, `[]`, `"x"`, `{`, `{"alg"`, `{"alg":`, `{"alg":}`, `{"alg":"RS256"`, `{"alg":"RS256"}}`,
+		`{"alg":"RS256"} {}`, `{"alg":"RS256",}`,
+	} {
+		if err := checkHeaderNames([]byte(in)); err == nil {
+			t.Errorf("checkHeaderNames(%q) = nil", in)
+		}
+	}
+	enc := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
+	for _, h := range []string{`{"alg":5}`, `{"kid":[]}`, `{"typ":{}}`} {
+		if _, _, _, _, err := split(enc(h) + "." + enc("{}") + "." + enc("x")); err == nil {
+			t.Errorf("header %s accepted", h)
+		}
+	}
+	if _, _, _, _, err := split(enc(`{"alg":"RS256"}`) + "." + enc("{}") + "." + enc("x")); err != nil {
+		t.Errorf("a plain header: %v", err)
 	}
 }
