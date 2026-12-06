@@ -234,11 +234,11 @@ func (v *Verifier) check(tok *Token) error {
 	}
 	now := v.now()
 	exp, ok := tok.Expiry()
+	if !ok && tok.Has("exp") {
+		// null, a string, 1e308: present, and no date this package reads.
+		return fmt.Errorf("oidc: the token's exp is not a date")
+	}
 	if !ok {
-		if tok.Has("exp") {
-			// null, a string, 1e308: present, and no date this package reads.
-			return fmt.Errorf("oidc: the token's exp is not a date")
-		}
 		// A token with no expiry never stops being valid, which is not a
 		// token: it is a password somebody can copy once.
 		return fmt.Errorf("oidc: the token has no expiry")
