@@ -67,14 +67,14 @@ func checkHeaderNames(raw []byte) error {
 				return fmt.Errorf("the parameter %q is a spelling of %q in another case", name, known)
 			}
 		}
-		// A value that does not parse leaves the decoder's error set, so the next
-		// Token (or the one after the loop) reports it: no check of its own.
 		var skip json.RawMessage
-		dec.Decode(&skip)
+		if err := dec.Decode(&skip); err != nil {
+			return err
+		}
 	}
-	// The closing brace, then the end: a truncated object makes either Token
-	// fail with something other than io.EOF.
-	dec.Token()
+	if _, err := dec.Token(); err != nil { // the closing brace
+		return err
+	}
 	if _, err := dec.Token(); err != io.EOF {
 		return fmt.Errorf("data after the JSON object")
 	}
