@@ -1,17 +1,10 @@
 # Changelog
 
-## v0.11.0
+## v0.12.0
 
-- Requires `go-authn/harden` v0.4.0 (was v0.1.0). The redirect rule that
-  guards discovery and key-set fetches is now stricter: the name `localhost`
-  (and `.localhost` names) is no longer treated as loopback, because RFC 8252
-  section 8.3 advises against it and RFC 6761 section 6.3 lets a resolver
-  return a non-loopback address for it; only an IP literal (`127.0.0.1`,
-  `[::1]`) is loopback. A redirect from https to http is refused, even to a
-  loopback address. An issuer or key-set URL that relied on a `localhost`
-  name over http must now use `127.0.0.1` or `[::1]`.
-- Stricter JWT parsing (found by the security review of authnd). Tokens that
-  were accepted before are refused, hence a MINOR.
+Stricter JWT parsing (found by the security review of authnd). Tokens that were
+accepted before are refused, hence a MINOR.
+
 - A JOSE header with a duplicate member name, or one that spells a registered
   Header Parameter name (`alg`, `kid`, `typ`, `jku`, `jwk`, `x5u`, `x5c`,
   `x5t`, `x5t#S256`, `cty`, `crit`, `enc`, `zip`, `b64`, `epk`, `apu`, `apv`,
@@ -33,6 +26,17 @@
   absent `iat` or `nbf` is still fine.
 - New fuzz target `FuzzHeader` (in the CI smoke matrix) and corpus entries for
   the cases above.
+
+## v0.11.0
+
+- Requires `go-authn/harden` v0.4.0 (was v0.1.0). The redirect rule that
+  guards discovery and key-set fetches is now stricter: the name `localhost`
+  (and `.localhost` names) is no longer treated as loopback, because RFC 8252
+  section 8.3 advises against it and RFC 6761 section 6.3 lets a resolver
+  return a non-loopback address for it; only an IP literal (`127.0.0.1`,
+  `[::1]`) is loopback. A redirect from https to http is refused, even to a
+  loopback address. An issuer or key-set URL that relied on a `localhost`
+  name over http must now use `127.0.0.1` or `[::1]`.
 
 ## v0.10.1
 

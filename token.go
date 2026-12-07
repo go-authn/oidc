@@ -192,7 +192,7 @@ func (t *Token) time(name string) (time.Time, bool) {
 	// ⛔ Converting a float beyond the int64 range is not defined in Go and
 	// gives the most NEGATIVE value on amd64 and arm64: an "nbf" of 1e19, a
 	// date in the far future, read as one in the far past, and a token not yet
-	// valid was accepted (found by FuzzClaims). Until v0.11.0 such a value was
+	// valid was accepted (found by FuzzClaims). Until v0.12.0 such a value was
 	// clamped to year 1 or 9999, which kept the order but made exp 1e308 a token
 	// that never expires; it is now refused. The bounds are inclusive.
 	if !(seconds >= minNumericDate && seconds < maxNumericDate+1) {

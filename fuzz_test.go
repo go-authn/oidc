@@ -173,7 +173,7 @@ func FuzzHeader(f *testing.F) {
 func TestNotBeforeOutOfRange(t *testing.T) {
 	v := &Verifier{cfg: Config{Issuer: "https://login.example.test", Audience: "fileshare"}}
 	for payload, want := range map[string]bool{
-		`{"iss":"https://login.example.test","aud":"fileshare","exp":1e300}`:                     false, // refused since v0.11.0, was clamped
+		`{"iss":"https://login.example.test","aud":"fileshare","exp":1e300}`:                     false, // refused since v0.12.0, was clamped
 		`{"iss":"https://login.example.test","aud":"fileshare","exp":253402300799,"nbf":1}`:      true,
 		`{"iss":"https://login.example.test","aud":"fileshare","exp":253402300799,"nbf":1e19}`:   false,
 		`{"iss":"https://login.example.test","aud":"fileshare","exp":253402300799,"nbf":"soon"}`: false,
