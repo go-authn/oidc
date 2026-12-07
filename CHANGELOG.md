@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.13.0
+
+More refusals (found by the security reviews of v0.12.0 and authnd v0.26.1).
+Tokens that were accepted before are refused, hence a MINOR.
+
+- A JOSE header with a `crit` member is refused (RFC 7515 4.1.11: a recipient
+  that does not understand a listed extension MUST treat the JWS as invalid;
+  this package implements none, RFC 7797 `b64` included). The message says
+  which way it is wrong: an empty list, not an array, an entry that is not a
+  non-empty string, a repeated name, a name the specification itself defines,
+  or an extension this verifier does not understand.
+- A payload with a duplicate claim name is refused by `Verify`, and
+  `PeekIssuer` reports false (RFC 7519 4: names MUST be unique; a parser
+  rejects or keeps the last, `encoding/json` kept the last, so a gateway that
+  kept the first read a different `aud`). Names are compared after unescaping;
+  case is significant for claims, so `iss` and `ISS` stay two claims. A payload
+  that is not one JSON object, or has data after it, is refused too.
+- `Verify` no longer trims whitespace around the token (RFC 7515 5.2: the
+  parts are base64url, whose alphabet has none). A caller that reads the token
+  from a header trims it itself. This is a behaviour change.
+- New fuzz target `FuzzClaimNames` (in the CI smoke matrix); `FuzzHeader` now
+  also asserts no `crit` member passes; corpus entries for each case.
+
 ## v0.12.1
 
 Documentation and tests only; no behaviour change.

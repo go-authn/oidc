@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"iss\":\"a\",\"i\\u0073s\":\"b\"}")

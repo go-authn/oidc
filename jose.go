@@ -17,6 +17,7 @@ import (
 	"hash"
 	"io"
 	"math/big"
+	"sort"
 	"strings"
 )
 
@@ -47,6 +48,79 @@ var knownHeaderNames = []string{
 // An unregistered name is held to uniqueness but not to a case, since it has
 // no spelling to be a variant of. The header must be a single JSON object.
 func checkHeaderNames(raw []byte) error {
+	return walkMembers(raw, "parameter", "RFC 7515 4", func(name string, value json.RawMessage) error {
+		for _, known := range knownHeaderNames {
+			if name != known && strings.EqualFold(name, known) {
+				return fmt.Errorf("the parameter %q is a spelling of %q in another case", name, known)
+			}
+		}
+		if name == "crit" {
+			return checkCrit(value)
+		}
+		return nil
+	})
+}
+
+// checkClaimNames refuses a JWT Claims Set in which a claim name occurs twice
+// (RFC 7519 4: the names MUST be unique, and a parser either rejects a
+// duplicate or keeps the lexically last one; this one rejects). Names are
+// compared after unescaping, and case is significant for a claim (a JSON
+// member name is a case-sensitive string, RFC 8259 4), so only an exact repeat
+// is refused.
+func checkClaimNames(raw []byte) error {
+	return walkMembers(raw, "claim", "RFC 7519 4", nil)
+}
+
+// checkCrit refuses every "crit" header (RFC 7515 4.1.11). The parameter lists
+// extensions "that MUST be understood and processed", and a recipient that
+// does not understand one MUST treat the JWS as invalid. This package
+// implements no extension ("b64", RFC 7797, is one: it MUST be listed in crit
+// and is refused as unimplemented), so a non-empty list of strings
+// is refused for what it names, and the rest are refused as malformed: the
+// list is empty (a producer MUST NOT send "[]"), is not an array, holds
+// something that is not a non-empty string, repeats a name, or names a
+// Header Parameter that RFC 7515 or RFC 7518 itself defines (a recipient MAY
+// consider that invalid; here it is).
+func checkCrit(value json.RawMessage) error {
+	var list []json.RawMessage
+	if err := json.Unmarshal(value, &list); err != nil || list == nil {
+		return fmt.Errorf("crit is not an array (RFC 7515 4.1.11)")
+	}
+	if len(list) == 0 {
+		return fmt.Errorf("crit is empty (RFC 7515 4.1.11)")
+	}
+	seen := map[string]bool{}
+	for _, item := range list {
+		var name string
+		if err := json.Unmarshal(item, &name); err != nil || name == "" {
+			return fmt.Errorf("crit holds %q, not a parameter name (RFC 7515 4.1.11)", item)
+		}
+		if seen[name] {
+			return fmt.Errorf("crit names %q twice (RFC 7515 4.1.11)", name)
+		}
+		seen[name] = true
+		if definedHeaderName(name) {
+			return fmt.Errorf("crit names %q, a Header Parameter the specification defines (RFC 7515 4.1.11)", name)
+		}
+	}
+	return fmt.Errorf("crit names %q, and this verifier understands no extension (RFC 7515 4.1.11)", sortedKeys(seen))
+}
+
+// definedHeaderName reports whether name is a registered Header Parameter that
+// may not be listed in crit. "b64" is the one registered name that RFC 7797
+// REQUIRES in crit: it is an extension, refused by checkCrit as one.
+func definedHeaderName(name string) bool {
+	for _, known := range knownHeaderNames {
+		if name == known && name != "b64" {
+			return true
+		}
+	}
+	return false
+}
+
+// walkMembers reads raw as one JSON object, refusing a name that occurs twice
+// and trailing data, and calls each (when not nil) with every name and value.
+func walkMembers(raw []byte, noun, rfc string, each func(name string, value json.RawMessage) error) error {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
 		return fmt.Errorf("not a JSON object")
@@ -55,21 +129,21 @@ func checkHeaderNames(raw []byte) error {
 	for dec.More() {
 		tok, err := dec.Token()
 		if err != nil {
-			return fmt.Errorf("the next parameter name: %w", err)
+			return fmt.Errorf("the next %s name: %w", noun, err)
 		}
 		name := tok.(string) // inside an object, a Token is a string key or a syntax error
 		if seen[name] {
-			return fmt.Errorf("the parameter %q occurs twice (RFC 7515 4)", name)
+			return fmt.Errorf("the %s %q occurs twice (%s)", noun, name, rfc)
 		}
 		seen[name] = true
-		for _, known := range knownHeaderNames {
-			if name != known && strings.EqualFold(name, known) {
-				return fmt.Errorf("the parameter %q is a spelling of %q in another case", name, known)
-			}
-		}
-		var skip json.RawMessage
-		if err := dec.Decode(&skip); err != nil {
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
 			return fmt.Errorf("the value of %q: %w", name, err)
+		}
+		if each != nil {
+			if err := each(name, value); err != nil {
+				return err
+			}
 		}
 	}
 	if _, err := dec.Token(); err != nil { // the closing brace
@@ -79,6 +153,15 @@ func checkHeaderNames(raw []byte) error {
 		return fmt.Errorf("data after the JSON object")
 	}
 	return nil
+}
+
+func sortedKeys(m map[string]bool) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 // split takes a compact serialisation apart without verifying anything.

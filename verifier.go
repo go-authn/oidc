@@ -185,13 +185,17 @@ const MaxTokenBytes = 64 << 10
 // server's own log -- this package logs nothing -- and the server answers the
 // client with one refusal whatever the check: a client that sent a token it
 // should not have is not owed an explanation of which check caught it.
+//
+// The token is taken exactly as given: whitespace around it is refused (RFC
+// 7515 5.2), a "crit" header is refused (RFC 7515 4.1.11), and so is a payload
+// that repeats a claim name (RFC 7519 4).
 func (v *Verifier) Verify(ctx context.Context, raw string) (*Token, error) {
 	// ⛔ Everything below allocates in proportion to the token: base64, JSON,
 	// and a hash over the signed part for each candidate key.
 	if len(raw) > MaxTokenBytes {
 		return nil, fmt.Errorf("oidc: a token of %d bytes, and this takes at most %d", len(raw), MaxTokenBytes)
 	}
-	header, payload, signed, signature, err := split(strings.TrimSpace(raw))
+	header, payload, signed, signature, err := split(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -213,6 +217,9 @@ func (v *Verifier) Verify(ctx context.Context, raw string) (*Token, error) {
 	}
 
 	var tok Token
+	if err := checkClaimNames(payload); err != nil {
+		return nil, fmt.Errorf("oidc: the payload: %w", err)
+	}
 	if err := json.Unmarshal(payload, &tok.claims); err != nil {
 		return nil, fmt.Errorf("oidc: the payload is not JSON: %w", err)
 	}
