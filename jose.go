@@ -64,8 +64,9 @@ func checkHeaderNames(raw []byte) error {
 // checkClaimNames refuses a JWT Claims Set in which a claim name occurs twice
 // (RFC 7519 4: the names MUST be unique, and a parser either rejects a
 // duplicate or keeps the lexically last one; this one rejects). Names are
-// compared after unescaping, and case is significant for a claim (RFC 7519 4:
-// "Claim Names are case sensitive"), so only an exact repeat is refused.
+// compared after unescaping, and case is significant for a claim (a JSON
+// member name is a case-sensitive string, RFC 8259 4), so only an exact repeat
+// is refused.
 func checkClaimNames(raw []byte) error {
 	return walkMembers(raw, "claim", "RFC 7519 4", nil)
 }
@@ -73,7 +74,8 @@ func checkClaimNames(raw []byte) error {
 // checkCrit refuses every "crit" header (RFC 7515 4.1.11). The parameter lists
 // extensions "that MUST be understood and processed", and a recipient that
 // does not understand one MUST treat the JWS as invalid. This package
-// implements no extension (not "b64", RFC 7797), so a non-empty list of strings
+// implements no extension ("b64", RFC 7797, is one: it MUST be listed in crit
+// and is refused as unimplemented), so a non-empty list of strings
 // is refused for what it names, and the rest are refused as malformed: the
 // list is empty (a producer MUST NOT send "[]"), is not an array, holds
 // something that is not a non-empty string, repeats a name, or names a
@@ -91,19 +93,21 @@ func checkCrit(value json.RawMessage) error {
 	for _, item := range list {
 		var name string
 		if err := json.Unmarshal(item, &name); err != nil || name == "" {
-			return fmt.Errorf("crit holds %s, not a parameter name (RFC 7515 4.1.11)", item)
+			return fmt.Errorf("crit holds %q, not a parameter name (RFC 7515 4.1.11)", item)
 		}
 		if seen[name] {
 			return fmt.Errorf("crit names %q twice (RFC 7515 4.1.11)", name)
 		}
 		seen[name] = true
 		for _, known := range knownHeaderNames {
-			if name == known {
+			// "b64" is the one registered name that RFC 7797 REQUIRES in
+			// crit: it is an extension, refused below as one.
+			if name == known && name != "b64" {
 				return fmt.Errorf("crit names %q, a Header Parameter the specification defines (RFC 7515 4.1.11)", name)
 			}
 		}
 	}
-	return fmt.Errorf("crit names %v, and this verifier understands no extension (RFC 7515 4.1.11)", sortedKeys(seen))
+	return fmt.Errorf("crit names %q, and this verifier understands no extension (RFC 7515 4.1.11)", sortedKeys(seen))
 }
 
 // walkMembers reads raw as one JSON object, refusing a name that occurs twice

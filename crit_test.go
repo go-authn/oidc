@@ -16,7 +16,7 @@ func TestACritHeaderIsRefused(t *testing.T) {
 	token := func(header string) string { return b64u(header) + "." + b64u(`{"sub":"x"}`) + ".c2ln" }
 	for _, tc := range []struct{ header, why string }{
 		{`{"alg":"RS256","crit":["exp"],"exp":1}`, "understands no extension"},
-		{`{"alg":"RS256","crit":["b64"],"b64":false}`, "defines"}, // a registered name
+		{`{"alg":"RS256","crit":["b64"],"b64":false}`, "understands no extension"}, // RFC 7797: an extension
 		{`{"alg":"RS256","crit":["alg"]}`, "defines"},
 		{`{"alg":"RS256","crit":[]}`, "empty"},
 		{`{"alg":"RS256","crit":null}`, "not an array"},
@@ -30,6 +30,17 @@ func TestACritHeaderIsRefused(t *testing.T) {
 		_, _, _, _, err := split(token(tc.header))
 		if err == nil || !strings.Contains(err.Error(), tc.why) {
 			t.Errorf("header %s: err = %v, want a refusal containing %q", tc.header, err, tc.why)
+		}
+	}
+	// The message goes to a log: what the token holds is quoted, never raw.
+	for _, header := range []string{
+		"{\"alg\":\"RS256\",\"crit\":[\"a\\nb\\u001b[31m\"]}",
+		"{\"alg\":\"RS256\",\"crit\":[[\"a\\nb\"]]}",
+		"{\"alg\":\"RS256\",\"crit\":[1,\"\\n\"]}",
+	} {
+		_, _, _, _, err := split(token(header))
+		if err == nil || strings.ContainsAny(err.Error(), "\n\x1b") {
+			t.Errorf("header %s: err = %q, want a refusal with no raw control character", header, err)
 		}
 	}
 	// ... and a header without one still passes.

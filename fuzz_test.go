@@ -152,7 +152,13 @@ func FuzzHeader(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, header string) {
-		if checkHeaderNames([]byte(header)) != nil {
+		if err := checkHeaderNames([]byte(header)); err != nil {
+			// The message goes to a log: no control byte of the token in it.
+			for _, r := range err.Error() {
+				if r < 0x20 || r == 0x7f {
+					t.Fatalf("header %q: refusal %q holds a control character", header, err)
+				}
+			}
 			return
 		}
 		var members map[string]json.RawMessage

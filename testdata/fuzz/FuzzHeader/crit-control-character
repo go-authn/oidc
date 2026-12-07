@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"alg\":\"RS256\",\"crit\":[\"a\\nb\\u001b[31m\"]}")

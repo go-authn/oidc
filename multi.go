@@ -92,7 +92,9 @@ func (s *Set) Verify(ctx context.Context, raw string) (*Token, error) {
 // anything. Use it to choose a key set, never to trust the token. It reports
 // false for a token over [MaxTokenSize], one that is not three dot-separated
 // segments, a payload that is not base64url JSON, or an "iss" that is not a
-// non-empty string.
+// non-empty string, or a payload that repeats a claim name. It is looser than
+// [Verifier.Verify] (for one, in the base64 it accepts), so a token it routes
+// may still be refused there.
 func PeekIssuer(raw string) (string, bool) {
 	if len(raw) > MaxTokenSize {
 		return "", false
