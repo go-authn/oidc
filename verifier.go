@@ -65,7 +65,9 @@ type Config struct {
 	// Client is the HTTP client for discovery and the key set. A caller with
 	// a proxy, a private CA or a timeout of its own passes one. It is copied,
 	// never modified, and its CheckRedirect (if any) runs after ours: every
-	// hop must be https or loopback, and at most ten are followed.
+	// hop must be https or a loopback IP literal (127.0.0.1, [::1]; the name
+	// localhost is refused), a redirect from https to http is refused even to
+	// loopback, and at most ten hops are followed.
 	Client *http.Client
 	// Now overrides the clock, for tests.
 	Now func() time.Time

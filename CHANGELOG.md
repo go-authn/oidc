@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.12.1
+
+Documentation and tests only; no behaviour change.
+
+- Corrects the v0.11.0 note below on RFC 6761. Section 6.3 of RFC 6761 only
+  says an application MAY recognize `localhost` names as loopback; it does not
+  say a resolver returns a non-loopback address for them. Refusing the name is
+  a stricter choice that follows RFC 8252 section 8.3, which asks for the IP
+  literal (`127.0.0.1`, `[::1]`) instead of `localhost`.
+- README, `doc.go` and the `Config.Client` comment now state the rule as it is:
+  only an IP literal is loopback (`localhost` and `.localhost` names are
+  refused), and a redirect from https to http is refused even to loopback.
+- New tests of the two v0.11.0 refusals in this module: a `localhost` or
+  `*.localhost` http URL as issuer or `JWKSURL`, and an https to http redirect
+  to `127.0.0.1` on the key-set client.
+
 ## v0.12.0
 
 Stricter JWT parsing (found by the security review of authnd). Tokens that were

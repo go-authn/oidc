@@ -29,9 +29,10 @@
 //     token; it is simply not addressed to this one, and a server that skips
 //     the check accepts every token the issuer ever signed.
 //
-//   - ⛔ A key fetched over cleartext HTTP, except from loopback. The JWKS is
-//     what decides every signature; over a link somebody can rewrite, so is
-//     everything else.
+//   - ⛔ A key fetched over cleartext HTTP, except from a loopback IP literal
+//     (127.0.0.1, [::1]; the name localhost is refused, and so is a redirect
+//     from https to http, even to loopback). The JWKS is what decides every
+//     signature; over a link somebody can rewrite, so is everything else.
 //
 // # What it is not
 //
