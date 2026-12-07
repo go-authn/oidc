@@ -118,14 +118,50 @@ func FuzzClaims(f *testing.F) {
 			if !ok {
 				continue
 			}
+			if string(tok.claims[name]) == "null" {
+				t.Fatalf("%s: null read as a date", name)
+			}
 			var seconds float64
 			if err := json.Unmarshal(tok.claims[name], &seconds); err != nil {
 				t.Fatalf("%s read as a time but is not a number", name)
 			}
 			// Out-of-range dates are held to years 1-9999: never wrapped.
-			seconds = min(max(seconds, minNumericDate), maxNumericDate)
+			if !(seconds >= minNumericDate && seconds < maxNumericDate+1) {
+				t.Fatalf("%s = %v read as %v: out of range", name, seconds, got)
+			}
 			if d := float64(got.Unix()) - seconds; math.Abs(d) > 1 {
 				t.Fatalf("%s = %v read as %v (Unix %d)", name, seconds, got, got.Unix())
+			}
+		}
+	})
+}
+
+// FuzzHeader: a header that passes checkHeaderNames is one JSON object in
+// which no top-level name is a registered name in another case.
+func FuzzHeader(f *testing.F) {
+	for _, s := range []string{
+		`{"alg":"RS256","typ":"JWT","kid":"k"}`,
+		`{"alg":"RS256","typ":"JWT","typ":"at+jwt"}`,
+		`{"alg":"RS256","typ":"JWT","TYP":"at+jwt"}`,
+		"{\"alg\":\"RS256\",\"t\\u0079p\":\"a\",\"typ\":\"b\"}",
+		`{"alg":"RS256","jwk":{"a":1,"a":2}}`,
+		`{"ALG":"none","alg":"RS256"}`, `{"alg":"RS256"} {}`, `[]`, `null`, ``, `{`,
+	} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, header string) {
+		if checkHeaderNames([]byte(header)) != nil {
+			return
+		}
+		var members map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(header), &members); err != nil {
+			t.Fatalf("header %q passed but is not an object: %v", header, err)
+		}
+		for name := range members {
+			for _, known := range knownHeaderNames {
+				if name != known && strings.EqualFold(name, known) {
+					t.Fatalf("header %q accepted with %q beside %q", header, name, known)
+				}
 			}
 		}
 	})
@@ -137,13 +173,13 @@ func FuzzClaims(f *testing.F) {
 func TestNotBeforeOutOfRange(t *testing.T) {
 	v := &Verifier{cfg: Config{Issuer: "https://login.example.test", Audience: "fileshare"}}
 	for payload, want := range map[string]bool{
-		`{"iss":"https://login.example.test","aud":"fileshare","exp":1e300}`:               true,
-		`{"iss":"https://login.example.test","aud":"fileshare","exp":1e300,"nbf":1}`:       true,
-		`{"iss":"https://login.example.test","aud":"fileshare","exp":1e300,"nbf":1e19}`:    false,
-		`{"iss":"https://login.example.test","aud":"fileshare","exp":1e300,"nbf":"soon"}`:  false,
-		`{"iss":"https://login.example.test","aud":"fileshare","exp":-1e19}`:               false,
-		`{"iss":"https://login.example.test","aud":"fileshare","exp":9223372036854775807}`: true,
-		`{"iss":"https://login.example.test","aud":"fileshare","exp":1e300,"nbf":-1e300}`:  true,
+		`{"iss":"https://login.example.test","aud":"fileshare","exp":1e300}`:                     false, // refused since v0.12.0, was clamped
+		`{"iss":"https://login.example.test","aud":"fileshare","exp":253402300799,"nbf":1}`:      true,
+		`{"iss":"https://login.example.test","aud":"fileshare","exp":253402300799,"nbf":1e19}`:   false,
+		`{"iss":"https://login.example.test","aud":"fileshare","exp":253402300799,"nbf":"soon"}`: false,
+		`{"iss":"https://login.example.test","aud":"fileshare","exp":-1e19}`:                     false,
+		`{"iss":"https://login.example.test","aud":"fileshare","exp":9223372036854775807}`:       false,
+		`{"iss":"https://login.example.test","aud":"fileshare","exp":253402300799,"nbf":-1e300}`: false,
 	} {
 		var tok Token
 		if err := json.Unmarshal([]byte(payload), &tok.claims); err != nil {

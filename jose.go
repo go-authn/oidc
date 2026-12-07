@@ -3,6 +3,7 @@
 package oidc
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -14,6 +15,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash"
+	"io"
 	"math/big"
 	"strings"
 )
@@ -24,6 +26,59 @@ type joseHeader struct {
 	Alg string `json:"alg"`
 	Kid string `json:"kid"`
 	Typ string `json:"typ"`
+}
+
+// knownHeaderNames are the Header Parameter names registered for JWS and JWE
+// (RFC 7515 4.1, RFC 7516 4.1, RFC 7797 3, RFC 7518 for the ones they add).
+var knownHeaderNames = []string{
+	"alg", "jku", "jwk", "kid", "x5u", "x5c", "x5t", "x5t#S256", "typ", "cty",
+	"crit", "enc", "zip", "b64", "epk", "apu", "apv", "iv", "tag", "p2s", "p2c",
+}
+
+// checkHeaderNames refuses a JOSE Header whose member names are not unique
+// (RFC 7515 4: they MUST be, and a parser either rejects a duplicate or keeps
+// the lexically last one) and one that spells a registered name in another
+// case.
+//
+// ⛔ encoding/json does neither: it keeps the last duplicate AND folds case, so
+// {"typ":"JWT","TYP":"at+jwt"} filled Typ with at+jwt. Names are compared
+// after unescaping ("typ" is "typ"). Only the top-level names are
+// examined: the members of a nested value (a "jwk") are not Header Parameters.
+// An unregistered name is held to uniqueness but not to a case, since it has
+// no spelling to be a variant of. The header must be a single JSON object.
+func checkHeaderNames(raw []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return fmt.Errorf("not a JSON object")
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return fmt.Errorf("the next parameter name: %w", err)
+		}
+		name := tok.(string) // inside an object, a Token is a string key or a syntax error
+		if seen[name] {
+			return fmt.Errorf("the parameter %q occurs twice (RFC 7515 4)", name)
+		}
+		seen[name] = true
+		for _, known := range knownHeaderNames {
+			if name != known && strings.EqualFold(name, known) {
+				return fmt.Errorf("the parameter %q is a spelling of %q in another case", name, known)
+			}
+		}
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return fmt.Errorf("the value of %q: %w", name, err)
+		}
+	}
+	if _, err := dec.Token(); err != nil { // the closing brace
+		return fmt.Errorf("the end of the object: %w", err)
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return fmt.Errorf("data after the JSON object")
+	}
+	return nil
 }
 
 // split takes a compact serialisation apart without verifying anything.
@@ -39,6 +94,9 @@ func split(raw string) (header joseHeader, payload, signed, signature []byte, er
 	}
 	rawHeader, err := decode(parts[0])
 	if err != nil {
+		return header, nil, nil, nil, fmt.Errorf("oidc: the header: %w", err)
+	}
+	if err := checkHeaderNames(rawHeader); err != nil {
 		return header, nil, nil, nil, fmt.Errorf("oidc: the header: %w", err)
 	}
 	if err := json.Unmarshal(rawHeader, &header); err != nil {

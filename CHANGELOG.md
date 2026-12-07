@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.12.0
+
+Stricter JWT parsing (found by the security review of authnd). Tokens that were
+accepted before are refused, hence a MINOR.
+
+- A JOSE header with a duplicate member name, or one that spells a registered
+  Header Parameter name (`alg`, `kid`, `typ`, `jku`, `jwk`, `x5u`, `x5c`,
+  `x5t`, `x5t#S256`, `cty`, `crit`, `enc`, `zip`, `b64`, `epk`, `apu`, `apv`,
+  `iv`, `tag`, `p2s`, `p2c`) in another case (`TYP`, `Kid`), is refused before
+  the signature is checked (RFC 7515 4: names MUST be unique). `encoding/json`
+  kept the last duplicate and folded case, so `{"typ":"JWT","TYP":"at+jwt"}`
+  satisfied `Config.Type`. Names are compared after unescaping; nested objects
+  (a `jwk`) are not examined; an unregistered name is held to uniqueness only.
+  Trailing data after the header object is refused as well.
+- A `null` NumericDate is refused. `{"nbf":null}` was read as epoch 0 and so
+  ACCEPTED (a token valid since 1970); `iat: null` read as 1970; `exp: null`
+  was refused only because 1970 is past. `Token.Expiry`, `NotBefore` and
+  `IssuedAt` now report false for it.
+- A NumericDate outside years 1 to 9999 (-62135596800 to 253402300799
+  seconds, inclusive: what `time.Time` holds) is refused instead of clamped.
+  `exp: 1e308` used to read as year 9999, a token that never expires.
+- `Verify` refuses a token whose `exp` or `iat` is present but not a valid
+  NumericDate (message: "is not a date"), as it already did for `nbf`; an
+  absent `iat` or `nbf` is still fine.
+- New fuzz target `FuzzHeader` (in the CI smoke matrix) and corpus entries for
+  the cases above.
+
 ## v0.11.0
 
 - Requires `go-authn/harden` v0.4.0 (was v0.1.0). The redirect rule that

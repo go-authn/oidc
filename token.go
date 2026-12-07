@@ -3,6 +3,7 @@
 package oidc
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -168,11 +169,20 @@ const (
 	maxNumericDate = 253402300799
 )
 
-// time reads a NumericDate (RFC 7519 §2): seconds since the epoch, possibly
-// with a fraction.
+// time reads a NumericDate (RFC 7519 §2): a JSON number of seconds since the
+// epoch, possibly with a fraction. It reports false for a claim that is
+// absent, and for one that is present but is not a NumericDate this package
+// accepts: not a number (null included), or outside years 1 to 9999
+// (-62135596800 to 253402300799 seconds, the dates time.Time holds).
+// [Token.Has] tells the two apart.
 func (t *Token) time(name string) (time.Time, bool) {
 	raw, ok := t.claims[name]
 	if !ok {
+		return time.Time{}, false
+	}
+	// ⛔ null is not a number (RFC 7519 §2), yet json.Unmarshal reads it into a
+	// float64 without error and leaves 0: {"nbf":null} was a date in 1970.
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		return time.Time{}, false
 	}
 	var seconds float64
@@ -182,9 +192,12 @@ func (t *Token) time(name string) (time.Time, bool) {
 	// ⛔ Converting a float beyond the int64 range is not defined in Go and
 	// gives the most NEGATIVE value on amd64 and arm64: an "nbf" of 1e19, a
 	// date in the far future, read as one in the far past, and a token not yet
-	// valid was accepted (found by FuzzClaims). Dates are held to years 1 to
-	// 9999, which keeps the order of every value that is out of range.
-	seconds = min(max(seconds, minNumericDate), maxNumericDate)
+	// valid was accepted (found by FuzzClaims). Until v0.12.0 such a value was
+	// clamped to year 1 or 9999, which kept the order but made exp 1e308 a token
+	// that never expires; it is now refused. The bounds are inclusive.
+	if !(seconds >= minNumericDate && seconds < maxNumericDate+1) {
+		return time.Time{}, false // also NaN, which JSON cannot carry
+	}
 	whole, frac := int64(seconds), seconds-float64(int64(seconds))
 	return time.Unix(whole, int64(frac*float64(time.Second))), true
 }
