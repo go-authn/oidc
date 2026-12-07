@@ -19,6 +19,7 @@ import (
 	"math/big"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 // A jose header is the first part of a token: what signed it, and with which
@@ -51,7 +52,13 @@ func checkHeaderNames(raw []byte) error {
 	return walkMembers(raw, "parameter", "RFC 7515 4", func(name string, value json.RawMessage) error {
 		for _, known := range knownHeaderNames {
 			if name != known && strings.EqualFold(name, known) {
-				return fmt.Errorf("the parameter %q is a spelling of %q in another case", name, known)
+				return fmt.Errorf("the parameter %s is a spelling of %q in another case", clip(name), known)
+			}
+		}
+		if name == "b64" {
+			var b bool
+			if json.Unmarshal(value, &b) == nil && !b {
+				return fmt.Errorf("b64 is false: an unencoded payload (RFC 7797) is not implemented, and RFC 7797 6 requires it in crit")
 			}
 		}
 		if name == "crit" {
@@ -64,9 +71,8 @@ func checkHeaderNames(raw []byte) error {
 // checkClaimNames refuses a JWT Claims Set in which a claim name occurs twice
 // (RFC 7519 4: the names MUST be unique, and a parser either rejects a
 // duplicate or keeps the lexically last one; this one rejects). Names are
-// compared after unescaping, and case is significant for a claim (a JSON
-// member name is a case-sensitive string, RFC 8259 4), so only an exact repeat
-// is refused.
+// compared after unescaping, and case is significant for a claim (Claim Names
+// are case sensitive, RFC 7519 10.1.1), so only an exact repeat is refused.
 func checkClaimNames(raw []byte) error {
 	return walkMembers(raw, "claim", "RFC 7519 4", nil)
 }
@@ -93,17 +99,54 @@ func checkCrit(value json.RawMessage) error {
 	for _, item := range list {
 		var name string
 		if err := json.Unmarshal(item, &name); err != nil || name == "" {
-			return fmt.Errorf("crit holds %q, not a parameter name (RFC 7515 4.1.11)", item)
+			return fmt.Errorf("crit holds %s, not a parameter name (RFC 7515 4.1.11)", clip(string(item)))
 		}
 		if seen[name] {
-			return fmt.Errorf("crit names %q twice (RFC 7515 4.1.11)", name)
+			return fmt.Errorf("crit names %s twice (RFC 7515 4.1.11)", clip(name))
 		}
 		seen[name] = true
 		if definedHeaderName(name) {
-			return fmt.Errorf("crit names %q, a Header Parameter the specification defines (RFC 7515 4.1.11)", name)
+			return fmt.Errorf("crit names %s, a Header Parameter the specification defines (RFC 7515 4.1.11)", clip(name))
 		}
 	}
-	return fmt.Errorf("crit names %q, and this verifier understands no extension (RFC 7515 4.1.11)", sortedKeys(seen))
+	return fmt.Errorf("crit names %s, and this verifier understands no extension (RFC 7515 4.1.11)", clipList(sortedKeys(seen)))
+}
+
+// clipList quotes at most maxCritEcho of items, each clipped, and counts the
+// rest.
+func clipList(items []string) string {
+	more := len(items) - maxCritEcho
+	if more > 0 {
+		items = items[:maxCritEcho]
+	}
+	out := make([]string, 0, len(items)+1)
+	for _, s := range items {
+		out = append(out, clip(s))
+	}
+	if more > 0 {
+		out = append(out, fmt.Sprintf("and %d more", more))
+	}
+	return strings.Join(out, ", ")
+}
+
+// maxEcho bounds how much of a token's own text an error repeats: the header
+// is attacker-chosen and a log line should not grow with it.
+const maxEcho = 64
+
+// maxCritEcho bounds how many names a refusal lists (crit names, audiences).
+const maxCritEcho = 4
+
+// clip quotes s for an error message, cutting it to maxEcho bytes (on a rune
+// boundary) and saying how long it was.
+func clip(s string) string {
+	if len(s) <= maxEcho {
+		return fmt.Sprintf("%q", s)
+	}
+	cut := min(maxEcho, len(s))
+	for cut > 0 && cut < len(s) && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return fmt.Sprintf("%q...(%d bytes)", s[:cut], len(s))
 }
 
 // definedHeaderName reports whether name is a registered Header Parameter that
@@ -133,12 +176,12 @@ func walkMembers(raw []byte, noun, rfc string, each func(name string, value json
 		}
 		name := tok.(string) // inside an object, a Token is a string key or a syntax error
 		if seen[name] {
-			return fmt.Errorf("the %s %q occurs twice (%s)", noun, name, rfc)
+			return fmt.Errorf("the %s %s occurs twice (%s)", noun, clip(name), rfc)
 		}
 		seen[name] = true
 		var value json.RawMessage
 		if err := dec.Decode(&value); err != nil {
-			return fmt.Errorf("the value of %q: %w", name, err)
+			return fmt.Errorf("the value of %s: %w", clip(name), err)
 		}
 		if each != nil {
 			if err := each(name, value); err != nil {

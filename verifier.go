@@ -203,14 +203,14 @@ func (v *Verifier) Verify(ctx context.Context, raw string) (*Token, error) {
 	// that says it is unsigned is a JSON object somebody typed; an HMAC one
 	// verified against a PUBLIC key is a token anybody can mint.
 	if !signatureAlgorithms[header.Alg] {
-		return nil, fmt.Errorf("oidc: this does not accept %q signatures", header.Alg)
+		return nil, fmt.Errorf("oidc: this does not accept %s signatures", clip(header.Alg))
 	}
 	if want := v.cfg.Type; want != "" {
 		if !sameType(header.Typ, want) {
-			return nil, fmt.Errorf("oidc: a token of type %q, and this takes %q", header.Typ, want)
+			return nil, fmt.Errorf("oidc: a token of type %s, and this takes %q", clip(header.Typ), want)
 		}
 	} else if header.Typ != "" && !sameType(header.Typ, "JWT") && !sameType(header.Typ, "at+jwt") {
-		return nil, fmt.Errorf("oidc: a token of type %q", header.Typ)
+		return nil, fmt.Errorf("oidc: a token of type %s", clip(header.Typ))
 	}
 	if err := v.keys.check(ctx, header, signed, signature); err != nil {
 		return nil, err
@@ -236,10 +236,10 @@ func (v *Verifier) check(tok *Token) error {
 	// ⛔ Compared WHOLE. https://login.example.org.evil.test starts with the
 	// right string, and a prefix test is how a verifier ends up trusting it.
 	if subtle.ConstantTimeCompare([]byte(strings.TrimRight(tok.Issuer(), "/")), []byte(v.cfg.Issuer)) != 1 {
-		return fmt.Errorf("oidc: the token is from %q and this accepts %q", tok.Issuer(), v.cfg.Issuer)
+		return fmt.Errorf("oidc: the token is from %s and this accepts %q", clip(tok.Issuer()), v.cfg.Issuer)
 	}
 	if !tok.forAudience(v.cfg.Audience) {
-		return fmt.Errorf("oidc: the token is addressed to %v and this is %q", tok.Audience(), v.cfg.Audience)
+		return fmt.Errorf("oidc: the token is addressed to %s and this is %q", clipList(tok.Audience()), v.cfg.Audience)
 	}
 	now := v.now()
 	if tok.Has("exp") {
