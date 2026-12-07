@@ -99,15 +99,23 @@ func checkCrit(value json.RawMessage) error {
 			return fmt.Errorf("crit names %q twice (RFC 7515 4.1.11)", name)
 		}
 		seen[name] = true
-		for _, known := range knownHeaderNames {
-			// "b64" is the one registered name that RFC 7797 REQUIRES in
-			// crit: it is an extension, refused below as one.
-			if name == known && name != "b64" {
-				return fmt.Errorf("crit names %q, a Header Parameter the specification defines (RFC 7515 4.1.11)", name)
-			}
+		if definedHeaderName(name) {
+			return fmt.Errorf("crit names %q, a Header Parameter the specification defines (RFC 7515 4.1.11)", name)
 		}
 	}
 	return fmt.Errorf("crit names %q, and this verifier understands no extension (RFC 7515 4.1.11)", sortedKeys(seen))
+}
+
+// definedHeaderName reports whether name is a registered Header Parameter that
+// may not be listed in crit. "b64" is the one registered name that RFC 7797
+// REQUIRES in crit: it is an extension, refused by checkCrit as one.
+func definedHeaderName(name string) bool {
+	for _, known := range knownHeaderNames {
+		if name == known && name != "b64" {
+			return true
+		}
+	}
+	return false
 }
 
 // walkMembers reads raw as one JSON object, refusing a name that occurs twice
