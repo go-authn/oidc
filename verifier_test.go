@@ -39,9 +39,10 @@ func TestATokenFromTheIssuer(t *testing.T) {
 	if exp, ok := tok.Expiry(); !ok || exp.Before(time.Now()) {
 		t.Errorf("Expiry() = %v, %v", exp, ok)
 	}
-	// A bearer token arrives with the header's spelling around it.
-	if _, err := v.Verify(context.Background(), "  "+raw+"\n"); err != nil {
-		t.Errorf("a token with spaces around it was refused: %v", err)
+	// Whitespace around the token is not part of a JWS (RFC 7515 5.2): the
+	// caller that read it from a header trims it, this does not.
+	if _, err := v.Verify(context.Background(), "  "+raw+"\n"); err == nil {
+		t.Errorf("a token with spaces around it was accepted")
 	}
 }
 

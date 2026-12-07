@@ -70,6 +70,7 @@ func FuzzSplit(f *testing.F) {
 		b64u(`{"alg":"HS256","kid":"k"}`) + "." + b64u(`{"sub":"x"}`) + ".c2ln",
 		b64u(`{"alg":"RS256","typ":"JWT"}`) + "." + b64u(`{"iss":"https://login.example.org.evil.test"}`) + ".c2ln",
 		"a.b", "a.b.c.d", "..", "...", b64u("not json") + "." + b64u("{}") + ".",
+		" " + b64u(`{"alg":"RS256"}`) + "." + b64u(`{"sub":"x"}`) + ".c2ln\n", // wrapped: refused (RFC 7515 5.2)
 	} {
 		f.Add(s)
 	}
@@ -146,6 +147,7 @@ func FuzzHeader(f *testing.F) {
 		"{\"alg\":\"RS256\",\"t\\u0079p\":\"a\",\"typ\":\"b\"}",
 		`{"alg":"RS256","jwk":{"a":1,"a":2}}`,
 		`{"ALG":"none","alg":"RS256"}`, `{"alg":"RS256"} {}`, `[]`, `null`, ``, `{`,
+		`{"alg":"RS256","crit":["b64"],"b64":false}`, `{"alg":"RS256","crit":[]}`, `{"alg":"RS256","crit":null}`,
 	} {
 		f.Add(s)
 	}
@@ -157,11 +159,50 @@ func FuzzHeader(f *testing.F) {
 		if err := json.Unmarshal([]byte(header), &members); err != nil {
 			t.Fatalf("header %q passed but is not an object: %v", header, err)
 		}
+		if _, ok := members["crit"]; ok {
+			t.Fatalf("header %q accepted with a crit member (RFC 7515 4.1.11)", header)
+		}
 		for name := range members {
 			for _, known := range knownHeaderNames {
 				if name != known && strings.EqualFold(name, known) {
 					t.Fatalf("header %q accepted with %q beside %q", header, name, known)
 				}
+			}
+		}
+	})
+}
+
+// FuzzClaimNames: a payload that passes checkClaimNames is one JSON object whose
+// top-level names are unique after unescaping, and what the claims map holds is
+// what the bytes say (no last-one-wins).
+func FuzzClaimNames(f *testing.F) {
+	for _, s := range []string{
+		`{"iss":"a","sub":"x"}`, `{"iss":"a","iss":"b"}`, "{\"iss\":\"a\",\"i\\u0073s\":\"b\"}",
+		`{"iss":"a","ISS":"b"}`, `{"a":{"x":1,"x":2}}`, `{"iss":"a"} {}`, `[]`, `null`, ``, `{`,
+	} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, payload string) {
+		if checkClaimNames([]byte(payload)) != nil {
+			return
+		}
+		dec := json.NewDecoder(strings.NewReader(payload))
+		if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+			t.Fatalf("payload %q passed but is not an object", payload)
+		}
+		seen := map[string]bool{}
+		for dec.More() {
+			k, err := dec.Token()
+			if err != nil {
+				t.Fatalf("payload %q passed but does not tokenize: %v", payload, err)
+			}
+			if seen[k.(string)] {
+				t.Fatalf("payload %q accepted with %q twice", payload, k)
+			}
+			seen[k.(string)] = true
+			var skip json.RawMessage
+			if err := dec.Decode(&skip); err != nil {
+				t.Fatalf("payload %q passed but a value is unreadable: %v", payload, err)
 			}
 		}
 	})

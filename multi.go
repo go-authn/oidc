@@ -112,6 +112,9 @@ func PeekIssuer(raw string) (string, bool) {
 	}
 	// A struct field would match "ISS" and "Iss" too (encoding/json folds
 	// case), routing on a claim the verifier will not read as the issuer.
+	if checkClaimNames(payload) != nil {
+		return "", false
+	}
 	var c map[string]json.RawMessage
 	if json.Unmarshal(payload, &c) != nil {
 		return "", false

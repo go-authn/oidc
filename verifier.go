@@ -189,7 +189,7 @@ func (v *Verifier) Verify(ctx context.Context, raw string) (*Token, error) {
 	if len(raw) > MaxTokenBytes {
 		return nil, fmt.Errorf("oidc: a token of %d bytes, and this takes at most %d", len(raw), MaxTokenBytes)
 	}
-	header, payload, signed, signature, err := split(strings.TrimSpace(raw))
+	header, payload, signed, signature, err := split(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -211,6 +211,9 @@ func (v *Verifier) Verify(ctx context.Context, raw string) (*Token, error) {
 	}
 
 	var tok Token
+	if err := checkClaimNames(payload); err != nil {
+		return nil, fmt.Errorf("oidc: the payload: %w", err)
+	}
 	if err := json.Unmarshal(payload, &tok.claims); err != nil {
 		return nil, fmt.Errorf("oidc: the payload is not JSON: %w", err)
 	}
