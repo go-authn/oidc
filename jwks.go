@@ -87,7 +87,7 @@ func (k *keySet) check(ctx context.Context, header joseHeader, signed, signature
 			return ctx.Err()
 		}
 		if header.Kid != "" && !k.has(header.Kid) {
-			return fmt.Errorf("oidc: the issuer publishes no key %q", header.Kid)
+			return fmt.Errorf("oidc: the issuer publishes no key %s", clip(header.Kid))
 		}
 		return errBadSignature
 	}
@@ -108,8 +108,8 @@ func (k *keySet) refresh(ctx context.Context, kid string) error {
 		if since := time.Since(k.asked); since < k.minRefresh {
 			k.mu.Unlock()
 			if kid != "" {
-				return fmt.Errorf("oidc: no key %q verifies this, and the key set was asked for %s ago",
-					kid, since.Round(time.Second))
+				return fmt.Errorf("oidc: no key %s verifies this, and the key set was asked for %s ago",
+					clip(kid), since.Round(time.Second))
 			}
 			return errBadSignature
 		}

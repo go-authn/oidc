@@ -236,10 +236,10 @@ func (v *Verifier) check(tok *Token) error {
 	// ⛔ Compared WHOLE. https://login.example.org.evil.test starts with the
 	// right string, and a prefix test is how a verifier ends up trusting it.
 	if subtle.ConstantTimeCompare([]byte(strings.TrimRight(tok.Issuer(), "/")), []byte(v.cfg.Issuer)) != 1 {
-		return fmt.Errorf("oidc: the token is from %q and this accepts %q", tok.Issuer(), v.cfg.Issuer)
+		return fmt.Errorf("oidc: the token is from %s and this accepts %q", clip(tok.Issuer()), v.cfg.Issuer)
 	}
 	if !tok.forAudience(v.cfg.Audience) {
-		return fmt.Errorf("oidc: the token is addressed to %v and this is %q", tok.Audience(), v.cfg.Audience)
+		return fmt.Errorf("oidc: the token is addressed to %s and this is %q", clipList(tok.Audience()), v.cfg.Audience)
 	}
 	now := v.now()
 	if tok.Has("exp") {

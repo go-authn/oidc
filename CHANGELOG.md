@@ -6,9 +6,10 @@ Follow-up to the v0.13.0 security review; no accepted token becomes refused
 except one with `"b64":false` and no `crit`.
 
 - Refusals that repeat text from the token (a header name, a `crit` entry,
-  `alg`, `typ`) cut it to 64 bytes and say how long it was: a 53 KB token gave
+  `alg`, `typ`, `kid`, the issuer, the audiences; at most four crit names or
+  audiences are listed, the rest counted) cut it to 64 bytes and say how long it was: a 53 KB token gave
   a 160 KB error.
-- `"b64":false` is refused even without `crit` (RFC 7797 8 requires it there;
+- `"b64":false` is refused even without `crit` (RFC 7797 6 requires it there;
   the unencoded payload is not implemented).
 - The claim-name comment cites RFC 7519 10.1.1 for case sensitivity.
 - `FuzzHeader` also rejects C1 controls, U+2028/2029 and bidi controls in a

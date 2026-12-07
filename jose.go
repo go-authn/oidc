@@ -58,7 +58,7 @@ func checkHeaderNames(raw []byte) error {
 		if name == "b64" {
 			var b bool
 			if json.Unmarshal(value, &b) == nil && !b {
-				return fmt.Errorf("b64 is false: an unencoded payload (RFC 7797) is not implemented, and RFC 7797 8 requires it in crit")
+				return fmt.Errorf("b64 is false: an unencoded payload (RFC 7797) is not implemented, and RFC 7797 6 requires it in crit")
 			}
 		}
 		if name == "crit" {
@@ -109,16 +109,32 @@ func checkCrit(value json.RawMessage) error {
 			return fmt.Errorf("crit names %s, a Header Parameter the specification defines (RFC 7515 4.1.11)", clip(name))
 		}
 	}
-	names := sortedKeys(seen)
-	for i := range names {
-		names[i] = clip(names[i])
+	return fmt.Errorf("crit names %s, and this verifier understands no extension (RFC 7515 4.1.11)", clipList(sortedKeys(seen)))
+}
+
+// clipList quotes at most maxCritEcho of items, each clipped, and counts the
+// rest.
+func clipList(items []string) string {
+	more := len(items) - maxCritEcho
+	if more > 0 {
+		items = items[:maxCritEcho]
 	}
-	return fmt.Errorf("crit names %s, and this verifier understands no extension (RFC 7515 4.1.11)", strings.Join(names, ", "))
+	out := make([]string, 0, len(items)+1)
+	for _, s := range items {
+		out = append(out, clip(s))
+	}
+	if more > 0 {
+		out = append(out, fmt.Sprintf("and %d more", more))
+	}
+	return strings.Join(out, ", ")
 }
 
 // maxEcho bounds how much of a token's own text an error repeats: the header
 // is attacker-chosen and a log line should not grow with it.
 const maxEcho = 64
+
+// maxCritEcho bounds how many names a refusal lists (crit names, audiences).
+const maxCritEcho = 4
 
 // clip quotes s for an error message, cutting it to maxEcho bytes (on a rune
 // boundary) and saying how long it was.
