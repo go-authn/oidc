@@ -153,11 +153,13 @@ func FuzzHeader(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, header string) {
 		if err := checkHeaderNames([]byte(header)); err != nil {
-			// The message goes to a log: no control byte of the token in it.
-			for _, r := range err.Error() {
-				if r < 0x20 || r == 0x7f {
-					t.Fatalf("header %q: refusal %q holds a control character", header, err)
-				}
+			// The message goes to a log: no control, line-separator or bidi
+			// rune of the token in it, and its size does not follow the token's.
+			if r, bad := unsafeLogRune(err.Error()); bad {
+				t.Fatalf("header %q: refusal %q holds the unsafe rune %U", header, err, r)
+			}
+			if len(err.Error()) > 1024 {
+				t.Fatalf("header of %d bytes: refusal of %d bytes", len(header), len(err.Error()))
 			}
 			return
 		}
