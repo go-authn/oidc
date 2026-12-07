@@ -159,6 +159,19 @@ func TestMalformedHeaders(t *testing.T) {
 			t.Errorf("checkHeaderNames(%q) = nil", in)
 		}
 	}
+	// Each failure names where it happened, so a refusal is told from the
+	// next one down.
+	for in, want := range map[string]string{
+		`{"alg":}`:                `the value of "alg"`,
+		`{"alg":"RS256"`:          `the next parameter name`,
+		`{"alg":"RS256"}}`:        `data after the JSON object`,
+		`{"alg":"RS256"]`:         `the end of the object`,
+		`{"alg":"RS256","alg":1}`: `occurs twice`,
+	} {
+		if err := checkHeaderNames([]byte(in)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("checkHeaderNames(%q) = %v, want it to say %q", in, err, want)
+		}
+	}
 	enc := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
 	for _, h := range []string{`{"alg":5}`, `{"kid":[]}`, `{"typ":{}}`} {
 		if _, _, _, _, err := split(enc(h) + "." + enc("{}") + "." + enc("x")); err == nil {

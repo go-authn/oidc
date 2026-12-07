@@ -55,7 +55,7 @@ func checkHeaderNames(raw []byte) error {
 	for dec.More() {
 		tok, err := dec.Token()
 		if err != nil {
-			return err
+			return fmt.Errorf("the next parameter name: %w", err)
 		}
 		name := tok.(string) // inside an object, a Token is a string key or a syntax error
 		if seen[name] {
@@ -69,11 +69,11 @@ func checkHeaderNames(raw []byte) error {
 		}
 		var skip json.RawMessage
 		if err := dec.Decode(&skip); err != nil {
-			return err
+			return fmt.Errorf("the value of %q: %w", name, err)
 		}
 	}
 	if _, err := dec.Token(); err != nil { // the closing brace
-		return err
+		return fmt.Errorf("the end of the object: %w", err)
 	}
 	if _, err := dec.Token(); err != io.EOF {
 		return fmt.Errorf("data after the JSON object")
