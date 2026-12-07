@@ -65,6 +65,15 @@ func TestClipKeepsRunesWhole(t *testing.T) {
 	if got := clip("abc"); got != `"abc"` {
 		t.Errorf("clip(abc) = %s", got)
 	}
+	// Both sides of the bound: maxEcho bytes are echoed whole, one more is cut.
+	at := strings.Repeat("b", maxEcho)
+	if got := clip(at); got != `"`+at+`"` {
+		t.Errorf("clip of %d bytes = %s, want it whole", maxEcho, got)
+	}
+	over := at + "b"
+	if got, want := clip(over), `"`+at+`"...(65 bytes)`; got != want {
+		t.Errorf("clip of %d bytes = %s, want %s", len(over), got, want)
+	}
 }
 
 func TestB64FalseWithoutCritIsRefused(t *testing.T) {

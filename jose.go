@@ -127,7 +127,7 @@ func clip(s string) string {
 		return fmt.Sprintf("%q", s)
 	}
 	cut := maxEcho
-	for cut > 0 && !utf8.RuneStart(s[cut]) {
+	for cut > 0 && cut < len(s) && !utf8.RuneStart(s[cut]) {
 		cut--
 	}
 	return fmt.Sprintf("%q...(%d bytes)", s[:cut], len(s))
