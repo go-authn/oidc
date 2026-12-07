@@ -126,7 +126,7 @@ func clip(s string) string {
 	if len(s) <= maxEcho {
 		return fmt.Sprintf("%q", s)
 	}
-	cut := maxEcho
+	cut := min(maxEcho, len(s))
 	for cut > 0 && cut < len(s) && !utf8.RuneStart(s[cut]) {
 		cut--
 	}
