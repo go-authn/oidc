@@ -147,6 +147,7 @@ func FuzzHeader(f *testing.F) {
 		"{\"alg\":\"RS256\",\"t\\u0079p\":\"a\",\"typ\":\"b\"}",
 		`{"alg":"RS256","jwk":{"a":1,"a":2}}`,
 		`{"ALG":"none","alg":"RS256"}`, `{"alg":"RS256"} {}`, `[]`, `null`, ``, `{`,
+		`{"alg":"RS256","crit":["\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001","a","b","c","d"]}`,
 		`{"alg":"RS256","crit":["b64"],"b64":false}`, `{"alg":"RS256","crit":[]}`, `{"alg":"RS256","crit":null}`,
 	} {
 		f.Add(s)
@@ -158,7 +159,10 @@ func FuzzHeader(f *testing.F) {
 			if r, bad := unsafeLogRune(err.Error()); bad {
 				t.Fatalf("header %q: refusal %q holds the unsafe rune %U", header, err, r)
 			}
-			if len(err.Error()) > 1024 {
+			// %q writes a control byte as \x00 (4 bytes), so one clipped name
+			// is at most 4*maxEcho plus its suffix, and a message lists
+			// maxCritEcho of them: about 1.2 KB, far from the token's size.
+			if len(err.Error()) > 2048 {
 				t.Fatalf("header of %d bytes: refusal of %d bytes", len(header), len(err.Error()))
 			}
 			return
