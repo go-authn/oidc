@@ -131,7 +131,7 @@ func TestATokenWhoseExpiryIsNotOne(t *testing.T) {
 	c := claims(p, nil)
 	c["exp"] = "soon"
 	raw := sign(t, p.rsaPEM(t), "RS256", c, map[string]any{"kid": "rsa-1"})
-	if _, err := v.Verify(context.Background(), raw); err == nil || !strings.Contains(err.Error(), "no expiry") {
+	if _, err := v.Verify(context.Background(), raw); err == nil || !strings.Contains(err.Error(), "exp is not a date") {
 		t.Errorf("error = %v", err)
 	}
 }
